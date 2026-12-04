@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Authentication{% endblock %}
+
+{% block content %}
+
+    {# TODO: Clean up QR so that the image is sized well and has context as to what the QR means #}
+
+    {% if qr %} <img src="data:image/png;base64,{{ qr }}" > {% endif %}
+    <form method="POST" action="{{ url_for('authenticate') }}" class="space-y-4">
+        <div>
+            {# TODO: Add some extra context to authentication code, possibly add regex for limiting the number of characters that are able to be entered. #}
+            <label for="code" class="block text-sm font-medium text-gray-700">Authentication Code</label>
+            <input type="number" name="code" id="code" placeholder="" required
+                class="mt-1 w-full p-3 border border-blue-100 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-blue-50">
+            <button type="submit" class="w-full bg-gradient-to-r from-blue-500 to-blue-600 text-white px-6 py-3 rounded-lg hover:from-blue-600 hover:to-blue-700 transition-transform transform hover:scale-105">Authenticate</button>
+        </div>
+    </form>
+
+{% endblock %}

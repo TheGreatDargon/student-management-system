@@ -6,7 +6,7 @@
     <div class="bg-white rounded-xl shadow-lg p-6">
         <p><strong>Email:</strong> {{ student.email }}</p>
         <p><strong>Age:</strong> {{ student.age }}</p>
-        <p><strong>Class:</strong> {{ student.class_.name }}</p>
+        <p><strong>Class:</strong> {{ student.class_.name if student.class_ else 'Unassigned' }}</p>
         <p><strong>GPA:</strong> {{ student.gpa }}</p>
         <p><strong>Address:</strong> {{ student.street }}, {{student.city}}</p>
 

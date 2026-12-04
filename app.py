@@ -81,8 +81,8 @@ class Staff(db.Model):
     password = db.Column(db.String(120), nullable=False)
     secret = db.Column(db.String(32))
 
-    def __init__(self, username, email, password):
-        super().__init__()
+    def __init__(self, username, email, password, **kwargs):
+        super().__init__(**kwargs)
         self.username = username
         self.email = email
         self.password = password

@@ -5,6 +5,10 @@ from flask_limiter.util import get_remote_address
 from datetime import datetime, timezone
 import bcrypt
 import os
+import pyotp
+import qrcode
+import base64
+import io
 
 app = Flask(__name__)
 limiter = Limiter(
@@ -50,6 +54,24 @@ class Student(db.Model):
     class_id = db.Column(db.Integer, db.ForeignKey('class.id'), nullable=False)
     class_ = db.relationship('Class', backref='students')
     gpa = db.Column(db.Float, nullable=False)
+    secret = db.Column(db.String(32))
+
+    def __init__(self, username, email, password, **kwargs):
+        super().__init__(**kwargs)
+        self.username = username
+        self.email = email
+        self.password = password
+        if not self.secret:
+            self.secret = pyotp.random_base32()
+
+    def get_totp_uri(self):
+        totp = pyotp.TOTP(self.secret)
+        return totp.provisioning_uri(
+            name=self.email, 
+            issuer_name="student_management_system"
+        )
+    def verify_totp(self, code):
+        return pyotp.TOTP(self.secret).verify(code)
 
 # Staff Model
 class Staff(db.Model):
@@ -57,6 +79,25 @@ class Staff(db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
     password = db.Column(db.String(120), nullable=False)
+    secret = db.Column(db.String(32))
+
+    def __init__(self, username, email, password, **kwargs):
+        super().__init__(**kwargs)
+        self.username = username
+        self.email = email
+        self.password = password
+
+        if not self.secret:
+            self.secret = pyotp.random_base32()
+
+    def get_totp_uri(self):
+        totp = pyotp.TOTP(self.secret)
+        return totp.provisioning_uri(
+            name=self.email, 
+            issuer_name="student_management_system"
+        )
+    def verify_totp(self, code):
+        return pyotp.TOTP(self.secret).verify(code)
 
 def clear_log():
     with open(log_file, "w") as f:
@@ -99,9 +140,55 @@ def student_dashboard():
         write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: 'student_dashboard'")
         flash('Please login as a student first.', 'danger')
         return redirect(url_for('login'))
+
+    student = Student.query.filter_by(username=session['user']).first()
+    if not student:
+        session.clear()
+        flash('Student record not found. Please log in again.', 'danger')
+        return redirect(url_for('login'))
         
     student = Student.query.filter_by(username=session['user']).first()
     return render_template('student_dashboard.html', student=student)
+
+@app.route('/auth', methods=['GET', 'POST'])
+def authenticate():
+    pending_id = session.get('pending_user_id')
+    pending_role = session.get('pending_role')
+    if not pending_id or pending_role not in ('staff', 'student'):
+        return redirect(url_for('login'))
+
+    user = (
+        Staff.query.get(pending_id)
+        if pending_role == 'staff'
+        else Student.query.get(pending_id)
+    )
+    if user is None:
+        session.pop('pending_user_id', None)
+        session.pop('pending_role', None)
+        return redirect(url_for('login'))
+
+    if request.method == 'GET':
+        uri = user.get_totp_uri()
+        qr = qrcode.make(uri)
+        buffered = io.BytesIO()
+        qr.save(buffered, format='PNG')
+        qr_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+        return render_template('auth.html', qr=qr_base64)
+
+    code = request.form.get('code', '').strip()
+    if code and user.verify_totp(code):
+        session.pop('pending_user_id', None)
+        session.pop('pending_role', None)
+        session['user'] = user.username
+        session['user_id'] = user.id
+        session['role'] = pending_role
+        write_to_log(f"[LOGIN SUCCESS] {user.username} ({pending_role}) successfully logged in. Page: '/auth'")
+        flash('Login successful!', 'success')
+        return redirect(url_for('index' if pending_role == 'staff' else 'student_dashboard'))
+
+    write_to_log(f"[LOGIN FAILURE] {user.username} incorrect authentication code. Page: '/auth'")
+    flash('Invalid authentication code.', 'danger')
+    return render_template('auth.html')
 
 @app.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute")
@@ -109,27 +196,24 @@ def login():
     if request.method == 'POST':
         username = request.form['username']
         password = request.form['password'].encode('utf-8')
-        
+
         staff = Staff.query.filter_by(username=username).first()
         student = Student.query.filter_by(username=username).first()
-        
+
         if staff and bcrypt.checkpw(password, staff.password):
-            session['user'] = staff.username
-            session['role'] = 'staff'
-            write_to_log(f"[LOGIN SUCCESS] {username} successfully logged in. Page: '/login'")
-            flash('Login successful!', 'success')
-            return redirect(url_for('index'))
-            
+            session['pending_user_id'] = staff.id
+            session['pending_role'] = 'staff'
+            return redirect(url_for('authenticate'))
+
         elif student and bcrypt.checkpw(password, student.password):
-            session['user'] = student.username
-            session['role'] = 'student'
-            write_to_log(f"[LOGIN SUCCESS] {username} successfully logged in. Page: '/login'")
-            flash('Login successful!', 'success')
-            return redirect(url_for('student_dashboard')) # Route for students
-            
+            session['pending_user_id'] = student.id
+            session['pending_role'] = 'student'
+            return redirect(url_for('authenticate'))
+
         else:
             write_to_log(f"[LOGIN FAILURE] {username} Invalid username or password. Page: '/login'")
             flash('Invalid username or password.', 'danger')
+
     return render_template('login.html')
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -139,9 +223,11 @@ def register():
         email = request.form['email']
         password = request.form['password']
         confirm_password = request.form['confirm_password']
+
         if password != confirm_password:
             flash('Passwords do not match.', 'danger')
             return render_template('register.html')
+        
         hashed_password = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt())
         new_staff = Staff(username=username, email=email, password=hashed_password)
         try:

@@ -1,0 +1,3 @@
+2026-12-04 23:25:01.077676+00:00[LOGIN FAILURE] 1234 incorrect authentication code. Page: '/auth'
+2026-12-04 23:25:08.004102+00:00[LOGIN SUCCESS] 1234 (student) successfully logged in. Page: '/auth'
+2026-12-04 23:25:15.256530+00:00[UNAUTHORIZED ACCESS ATTEMPT] USER: 1234 Page: '/'

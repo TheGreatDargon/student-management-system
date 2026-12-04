@@ -54,10 +54,10 @@ class Student(db.Model):
     class_id = db.Column(db.Integer, db.ForeignKey('class.id'), nullable=False)
     class_ = db.relationship('Class', backref='students')
     gpa = db.Column(db.Float, nullable=False)
-    secret = db.Column(db.String(32), nullable=False)
+    secret = db.Column(db.String(32))
 
-    def __init__(self, username, email, password):
-        super().__init__()
+    def __init__(self, username, email, password, **kwargs):
+        super().__init__(**kwargs)
         self.username = username
         self.email = email
         self.password = password
@@ -79,7 +79,7 @@ class Staff(db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
     password = db.Column(db.String(120), nullable=False)
-    secret = db.Column(db.String(32), nullable=False)
+    secret = db.Column(db.String(32))
 
     def __init__(self, username, email, password):
         super().__init__()

@@ -1,1 +1,3 @@
-2026-12-04 19:01:27.814815+00:00[LOGIN SUCCESS] admin (staff) successfully logged in. Page: '/auth'
+2026-12-04 23:15:28.448755+00:00[UNAUTHORIZED ACCESS ATTEMPT] USER: None Page: '/add_student'
+2026-12-04 23:15:42.613916+00:00[LOGIN FAILURE] admin incorrect authentication code. Page: '/auth'
+2026-12-04 23:15:48.908805+00:00[LOGIN SUCCESS] admin (staff) successfully logged in. Page: '/auth'

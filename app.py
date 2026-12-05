@@ -186,8 +186,18 @@ def authenticate():
         flash('Login successful!', 'success')
         return redirect(url_for('index' if pending_role == 'staff' else 'student_dashboard'))
 
-    write_to_log(f"[LOGIN FAILURE] {user.username} incorrect authentication code. Page: '/auth'")
-    flash('Invalid authentication code.', 'danger')
+    if not user.verify_totp(code):
+        uri = user.get_totp_uri()
+        qr = qrcode.make(uri)
+        buffered = io.BytesIO()
+        qr.save(buffered, format='PNG')
+        qr_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+        write_to_log(f"[LOGIN FAILURE] {user.username} Incorrect authentication code. Page: '/auth'")
+        flash('Invalid authentication code.', 'danger')
+        return render_template('auth.html', qr=qr_base64)
+    
+    write_to_log(f"[LOGIN FAILURE] {user.username} Unable to determine what caused the failure. Page: '/auth'")
+    flash('Failed to Login, please try again.', 'danger')
     return render_template('auth.html')
 
 @app.route('/login', methods=['GET', 'POST'])

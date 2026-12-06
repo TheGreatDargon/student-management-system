@@ -1,8 +1,10 @@
+from collections import defaultdict, deque
+
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, time, timezone, timedelta
 import bcrypt
 import os
 import pyotp
@@ -30,7 +32,8 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = True
 
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=15)
-
+security_log_file = "student-management-security.log"
+failed_attempts = defaultdict(list)
 
 # Class Model
 class Class(db.Model):
@@ -107,11 +110,11 @@ class Staff(db.Model):
     def verify_totp(self, code):
         return pyotp.TOTP(self.secret).verify(code)
 
-def clear_log():
+def clear_log(log_file):
     with open(log_file, "w") as f:
         pass
 
-def write_to_log(message):
+def write_to_log(log_file, message):
     with open(log_file, "a") as f:
         f.write(f"{datetime.now(timezone.utc)}{message}\n")
 
@@ -133,7 +136,8 @@ def index():
     if 'user' not in session:
             return redirect(url_for('login'))
     if session.get('role') != 'staff':
-        write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/'")
+        write_to_log(log_file, f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/'")
+        record_failed_attempt(session.get('user'), "UNAUTHORIZED_ACCESS_ATTEMPT")
         flash('Please login as staff first.', 'danger')
         return redirect(url_for('student_dashboard'))
         
@@ -202,7 +206,8 @@ def student_dashboard():
     if 'user' not in session:
         return redirect(url_for('login'))
     if session.get('role') != 'student':
-        write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: 'student_dashboard'")
+        write_to_log(log_file, f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: 'student_dashboard'")
+        record_failed_attempt(session.get('user'), "UNAUTHORIZED_ACCESS_ATTEMPT")
         flash('Please login as a student first.', 'danger')
         return redirect(url_for('login'))
 
@@ -252,7 +257,7 @@ def authenticate():
         session['role'] = pending_role
         session['last_active'] = datetime.now(timezone.utc).timestamp()
 
-        write_to_log(f"[LOGIN SUCCESS] {user.username} ({pending_role}) successfully logged in. Page: '/auth'")
+        write_to_log(log_file, f"[LOGIN SUCCESS] {user.username} ({pending_role}) successfully logged in. Page: '/auth'")
         flash('Login successful!', 'success')
         return redirect(url_for('index' if pending_role == 'staff' else 'student_dashboard'))
 
@@ -262,11 +267,12 @@ def authenticate():
         buffered = io.BytesIO()
         qr.save(buffered, format='PNG')
         qr_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
-        write_to_log(f"[LOGIN FAILURE] {user.username} Incorrect authentication code. Page: '/auth'")
+        write_to_log(log_file, f"[LOGIN FAILURE] {user.username} Incorrect authentication code. Page: '/auth'")
+        record_failed_attempt(user.username, "LOGIN_FAILURE")
         flash('Invalid authentication code.', 'danger')
         return render_template('auth.html', qr=qr_base64)
     
-    write_to_log(f"[LOGIN FAILURE] {user.username} Unable to determine what caused the failure. Page: '/auth'")
+    write_to_log(log_file, f"[LOGIN FAILURE] {user.username} Unable to determine what caused the failure. Page: '/auth'")
     flash('Failed to Login, please try again.', 'danger')
     return render_template('auth.html')
 
@@ -291,7 +297,7 @@ def login():
             return redirect(url_for('authenticate'))
 
         else:
-            write_to_log(f"[LOGIN FAILURE] {username} Invalid username or password. Page: '/login'")
+            write_to_log(log_file, f"[LOGIN FAILURE] {username} Invalid username or password. Page: '/login'")
             flash('Invalid username or password.', 'danger')
 
     return render_template('login.html')
@@ -334,7 +340,8 @@ def logout():
 @role_required('staff')
 def add_student():
     if 'user' not in session or session.get('role') != 'staff':
-        write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/add_student'")
+        write_to_log(log_file, f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/add_student'")
+        record_failed_attempt(session.get('user'), "UNAUTHORIZED_ACCESS_ATTEMPT")
         flash('Please login first.', 'danger')
         return redirect(url_for('login'))
     if request.method == 'POST':
@@ -377,7 +384,8 @@ def add_student():
 @role_required('staff')
 def edit_student(id):
     if 'user' not in session or session.get('role') != 'staff':
-        write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/edit/{id}'")
+        write_to_log(log_file, f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/edit/{id}'")
+        record_failed_attempt(session.get('user'), "UNAUTHORIZED_ACCESS_ATTEMPT")
         flash('Please login first.', 'danger')
         return redirect(url_for('login'))
     student = Student.query.get_or_404(id)
@@ -422,6 +430,12 @@ EDITABLE_FIELDS = {
 @app.route('/edit_profile', methods=['GET', 'POST'])
 @role_required('student')
 def edit_profile():
+    if 'user' not in session or session.get('role') != 'student':
+        write_to_log(log_file, f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/edit_profile'")
+        record_failed_attempt(session.get('user'), "UNAUTHORIZED_ACCESS_ATTEMPT")
+        flash('Please login as a student first.', 'danger')
+        return redirect(url_for('login'))
+
     student = Student.query.filter_by(username=session['user']).first_or_404()
 
     if request.method == 'POST':
@@ -457,12 +471,12 @@ def edit_profile():
 
             if password_changed:
                 differences['password'] = 'changed'
-            write_to_log(f"{student.username} [STUDENT UPDATE] {differences}")
+            write_to_log(log_file, f"{student.username} [STUDENT UPDATE] {differences}")
             flash('Profile updated successfully!', 'success')
             return redirect(url_for('student_dashboard'))
         except Exception as e:
             db.session.rollback()
-            write_to_log(f"[STUDENT UPDATE ERROR] {session.get('user')} {e!r}")
+            write_to_log(log_file, f"[STUDENT UPDATE ERROR] {session.get('user')} {e!r}")
             flash('Error updating profile. Please try again.', 'danger')
 
     return render_template('edit_profile.html', student=student)
@@ -470,6 +484,11 @@ def edit_profile():
 @app.route('/delete/<int:id>', methods=['POST'])
 @role_required('staff')
 def delete_student(id):
+    if 'user' not in session or session.get('role') != 'staff':
+        write_to_log(log_file, f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/delete/{id}'")
+        record_failed_attempt(session.get('user'), "UNAUTHORIZED_ACCESS_ATTEMPT")
+        flash('Please login first.', 'danger')
+        return redirect(url_for('login'))
     student = Student.query.get_or_404(id)
     try:
         db.session.delete(student)
@@ -484,7 +503,8 @@ def delete_student(id):
 @role_required('staff')
 def search_student():
     if 'user' not in session or session.get('role') != 'staff':
-        write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/search'")
+        write_to_log(log_file, f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/search'")
+        record_failed_attempt(session.get('user'), "UNAUTHORIZED_ACCESS_ATTEMPT")
         flash('Please login first.', 'danger')
         return redirect(url_for('login'))
     search_id = request.form['search_id']
@@ -498,7 +518,26 @@ def search_student():
         flash('Please enter a valid ID.', 'danger')
     return redirect(url_for('index'))
 
+def record_failed_attempt(user: str, failure_type: str):
+    now_seconds = time.time()
+    key = (user, failure_type)
+    
+    recent_attempts = []
+    for attempt in failed_attempts[key]:
+        attempt_age_in_seconds = now_seconds - attempt["timestamp"]
+        if attempt_age_in_seconds <= 600:
+            recent_attempts.append(attempt)
 
+    recent_attempts.append({
+        "timestamp": now_seconds,
+        "type": failure_type
+        #"ip": request.remote_addr
+    })
+    failed_attempts[key] = recent_attempts
+    if len(recent_attempts) >= 5:
+        write_to_log(security_log_file, 
+            f"SECURITY ALERT: '{user}' hit {len(recent_attempts)} failed {failure_type}"
+        )
 
 if __name__ == '__main__':
     clear_log()

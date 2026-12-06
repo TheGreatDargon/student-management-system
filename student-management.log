@@ -1,1 +1,14 @@
-2026-12-05 00:11:50.272388+00:00[LOGIN FAILURE] admin Incorrect authentication code. Page: '/auth'
+2026-12-06 03:05:49.878318+00:00[LOGIN FAILURE] admin Invalid username or password. Page: '/login'
+2026-12-06 03:05:54.911456+00:00[LOGIN FAILURE] admin Invalid username or password. Page: '/login'
+2026-12-06 03:05:58.236670+00:00[LOGIN FAILURE] admin Invalid username or password. Page: '/login'
+2026-12-06 03:06:17.638400+00:00[LOGIN FAILURE] admin Invalid username or password. Page: '/login'
+2026-12-06 03:07:48.441738+00:00[LOGIN SUCCESS] dmazz (staff) successfully logged in. Page: '/auth'
+2026-12-06 03:09:45.542958+00:00[LOGOUT] dmazz (staff) logged out.
+2026-12-06 03:10:07.403962+00:00[LOGIN FAILURE] lilguy25 Incorrect authentication code. Page: '/auth'
+2026-12-06 03:10:23.838651+00:00[LOGIN FAILURE] lilguy25 Incorrect authentication code. Page: '/auth'
+2026-12-06 03:10:39.698505+00:00[LOGIN SUCCESS] lilguy25 (student) successfully logged in. Page: '/auth'
+2026-12-06 03:10:55.136868+00:00[UNAUTHORIZED ACCESS ATTEMPT] USER: lilguy25 Page: '/'
+2026-12-06 03:32:25.454331+00:00[UNAUTHORIZED ACCESS ATTEMPT] USER: None Page: '/edit_profile'
+2026-12-06 03:32:48.048112+00:00[LOGIN SUCCESS] lilguy25 (student) successfully logged in. Page: '/auth'
+2026-12-06 03:32:51.553491+00:00[LOGOUT] lilguy25 (student) logged out.
+2026-12-06 03:32:53.658199+00:00[UNAUTHORIZED ACCESS ATTEMPT] USER: None Page: '/edit_profile'

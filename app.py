@@ -2,13 +2,14 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from flask_sqlalchemy import SQLAlchemy
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import bcrypt
 import os
 import pyotp
 import qrcode
 import base64
 import io
+from functools import wraps
 
 app = Flask(__name__)
 limiter = Limiter(
@@ -22,6 +23,13 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.secret_key = os.urandom(32)
 db = SQLAlchemy(app)
 log_file = "student-management.log"
+
+# Session cookie settings
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = True
+
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=15)
 
 
 # Class Model
@@ -132,6 +140,63 @@ def index():
     students = Student.query.all()
     return render_template('table.html', students=students)
 
+#Checks last time a user was active and logs them out if they have been idle for too long
+IDLE_TIMEOUT_SECONDS = 15 * 60  # 15 minutes
+@app.before_request
+def enforce_session_idle_timeout():
+    if 'user' not in session:
+        return
+
+    now = datetime.now(timezone.utc).timestamp()
+    last_active = session.get('last_active')
+
+    if last_active is None or (now - last_active) > IDLE_TIMEOUT_SECONDS:
+        user = session.get('user')
+        session.clear()
+        if user:
+            write_to_log(f"[SESSION EXPIRED] USER: {user} due to inactivity. Page: '{request.path}'")
+        flash('Your session expired due to inactivity. Please log in again.', 'warning')
+        return redirect(url_for('login'))
+
+    session['last_active'] = now
+    session.modified = True
+
+# Checks if user is logged in
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user' not in session or 'role' not in session:
+            write_to_log(
+                f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '{request.path}'"
+            )
+            flash('Please log in first.', 'danger')
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+
+    return decorated_function
+
+# Checks if user has the required role(s)
+def role_required(*allowed_roles):
+    def decorator(f):
+        @wraps(f)
+        @login_required
+        def decorated_function(*args, **kwargs):
+            if session.get('role') not in allowed_roles:
+                write_to_log(
+                    f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} "
+                    f"(role={session.get('role')}) Page: '{request.path}'"
+                )
+                if session.get('role') == 'student':
+                    flash('Staff access required.', 'danger')
+                    return redirect(url_for('student_dashboard'))
+                flash('Please log in with an authorized account.', 'danger')
+                return redirect(url_for('login'))
+            return f(*args, **kwargs)
+
+        return decorated_function
+
+    return decorator
+
 @app.route('/student_dashboard')
 def student_dashboard():
     if 'user' not in session:
@@ -179,9 +244,14 @@ def authenticate():
     if code and user.verify_totp(code):
         session.pop('pending_user_id', None)
         session.pop('pending_role', None)
+
+        session.permanent = True
+
         session['user'] = user.username
         session['user_id'] = user.id
         session['role'] = pending_role
+        session['last_active'] = datetime.now(timezone.utc).timestamp()
+
         write_to_log(f"[LOGIN SUCCESS] {user.username} ({pending_role}) successfully logged in. Page: '/auth'")
         flash('Login successful!', 'success')
         return redirect(url_for('index' if pending_role == 'staff' else 'student_dashboard'))
@@ -252,12 +322,16 @@ def register():
 
 @app.route('/logout')
 def logout():
-    session.pop('user', None)
-    session.pop('role', None)
+    user = session.get('user')
+    role = session.get('role')
+    session.clear()
+    if user:
+        write_to_log(f"[LOGOUT] {user} ({role}) logged out.")
     flash('You have been logged out.', 'success')
     return redirect(url_for('login'))
 
 @app.route('/add_student', methods=['GET', 'POST'])
+@role_required('staff')
 def add_student():
     if 'user' not in session or session.get('role') != 'staff':
         write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/add_student'")
@@ -300,6 +374,7 @@ def add_student():
     return render_template('form.html', classes=classes)
 
 @app.route('/edit/<int:id>', methods=['GET', 'POST'])
+@role_required('staff')
 def edit_student(id):
     if 'user' not in session or session.get('role') != 'staff':
         write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/edit/{id}'")
@@ -345,12 +420,8 @@ EDITABLE_FIELDS = {
 }
 
 @app.route('/edit_profile', methods=['GET', 'POST'])
+@role_required('student')
 def edit_profile():
-    if 'user' not in session or session.get('role') != 'student':
-        write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/edit_profile'")
-        flash('Please login as a student first.', 'danger')
-        return redirect(url_for('login'))
-
     student = Student.query.filter_by(username=session['user']).first_or_404()
 
     if request.method == 'POST':
@@ -397,11 +468,8 @@ def edit_profile():
     return render_template('edit_profile.html', student=student)
 
 @app.route('/delete/<int:id>', methods=['POST'])
+@role_required('staff')
 def delete_student(id):
-    if 'user' not in session or session.get('role') != 'staff':
-        write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/delete/{id}'")
-        flash('Please login first.', 'danger')
-        return redirect(url_for('login'))
     student = Student.query.get_or_404(id)
     try:
         db.session.delete(student)
@@ -413,6 +481,7 @@ def delete_student(id):
     return redirect(url_for('index'))
 
 @app.route('/search', methods=['POST'])
+@role_required('staff')
 def search_student():
     if 'user' not in session or session.get('role') != 'staff':
         write_to_log(f"[UNAUTHORIZED ACCESS ATTEMPT] USER: {session.get('user')} Page: '/search'")

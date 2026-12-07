@@ -4,7 +4,8 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from flask_sqlalchemy import SQLAlchemy
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from datetime import datetime, time, timezone, timedelta
+from datetime import datetime, timezone, timedelta
+import time
 import bcrypt
 import os
 import pyotp
@@ -299,6 +300,7 @@ def login():
         else:
             write_to_log(log_file, f"[LOGIN FAILURE] {username} Invalid username or password. Page: '/login'")
             flash('Invalid username or password.', 'danger')
+            record_failed_attempt(username, "LOGIN_FAILURE")
 
     return render_template('login.html')
 
@@ -540,5 +542,4 @@ def record_failed_attempt(user: str, failure_type: str):
         )
 
 if __name__ == '__main__':
-    clear_log()
     app.run(debug=True)

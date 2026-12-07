@@ -4,7 +4,6 @@
 
 {% block content %}
 
-    {# TODO: Clean up QR so that the image is sized well and has context as to what the QR means #}
 
     <div class="mx-auto w-80 py-6">
         <div class="flex flex-col items-center gap-3">
@@ -14,7 +13,6 @@
 
         <form method="POST" action="{{ url_for('authenticate') }}" class="space-y-4">
             <div>
-                {# TODO: Add some extra context to authentication code, possibly add regex for limiting the number of characters that are able to be entered. #}
                 <label for="code" class="block text-sm font-medium text-gray-700">Authentication Code</label>
                 <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" pattern="[0-9]{6}" class="w-full rounded border px-3 py-2 text-center text-sm tracking-widest">
                 <button type="submit" class="w-full bg-gradient-to-r from-blue-500 to-blue-600 text-white px-6 py-3 rounded-lg hover:from-blue-600 hover:to-blue-700 transition-transform transform hover:scale-105">Authenticate</button>

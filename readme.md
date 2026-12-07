@@ -10,6 +10,10 @@ A Flask-based web application for managing student records, featuring a responsi
 
 * Secure registration and login system using bcrypt password hashing.
 
+#### Authentication (TOTP)
+
+* Time based authentication when a user (Student or Staff) logs in
+
 ### Student Management
 
 * Add student details such as name, age, date of birth, gender, address, parent information, and class.
@@ -47,12 +51,16 @@ project/
 │   ├── styles.css
 │   └── favicon.ico
 ├── templates/
+|   ├── auth.html
 │   ├── base.html
+|   ├── edit_profile.html
 │   ├── form.html
 │   ├── login.html
 │   ├── register.html
+|   ├── student_dashboard.html
 │   ├── table.html
 │   └── update.html
+|   
 ├── app.py
 ├── students.db
 └── README.md
@@ -87,10 +95,10 @@ env\Scripts\activate
 source env/bin/activate
 ```
 
-### 3. Install Dependencies
+### 3. Install Requirements
 
 ```bash
-pip install flask flask-sqlalchemy bcrypt Flask-Limiter
+pip install -r requirements.txt
 ```
 
 ### 4. Run the Application
@@ -121,6 +129,12 @@ Access the application at [http://127.0.0.1:5000](http://127.0.0.1:5000)
 
 * Go to `/login` and enter valid credentials.
 
+### Authentication
+
+* Scan QR code to generate code for the logged in user
+* Enter code into the authentication field
+* press "Authenticate" to finish login process
+
 ### Managing Students
 
 * Home page displays the student table.
@@ -132,26 +146,38 @@ Access the application at [http://127.0.0.1:5000](http://127.0.0.1:5000)
 
 * Click the "Logout" option in the navigation bar.
 
+### Student Dashboard
+
+* Displays Students information for student users
+* Student can edit their own information by clicking "Edit Profile"
+
+### Edit Profile
+
+* Students can edit their own information using this page
+* Students are not allowed to edit certain fields e.g. (GPA, tuition)
+
 ---
 
 ## Routes Overview
 
-| Route            | Description                    |
-| ---------------- | ------------------------------ |
-| `/`            | Student table (requires login) |
-| `/login`       | Staff login page               |
-| `/register`    | Staff registration page        |
-| `/logout`      | Logout current user            |
-| `/add_student` | Add a new student              |
-| `/edit/<id>`   | Edit student details           |
-| `/delete/<id>` | Delete student record          |
-| `/search`      | Search student by ID           |
+| Route                  | Description                      |
+| ---------------------- | -------------------------------- |
+| `/`                  | Student table (requires login)   |
+| `/login`             | Staff login page                 |
+| `/register`          | Staff registration page          |
+| `/logout`            | Logout current user              |
+| `/add_student`       | Add a new student                |
+| `/edit/<id>`         | Edit student details             |
+| `/delete/<id>`       | Delete student record            |
+| `/search`            | Search student by ID             |
+| `/auth`              | Authenticate using TOTP          |
+| `/student_dashboard` | Access to dashboard for students |
 
 ---
 
 ## Technologies Used
 
-* **Backend:** Flask, Flask-SQLAlchemy, bcrypt
+* **Backend:** Flask, Flask-SQLAlchemy, bcrypt, Flask Limiter, pyotp, qrcode, base64
 * **Frontend:** Tailwind CSS, React with Babel (via CDN)
 * **Database:** SQLite
 

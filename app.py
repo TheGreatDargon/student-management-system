@@ -334,7 +334,7 @@ def logout():
     role = session.get('role')
     session.clear()
     if user:
-        write_to_log(f"[LOGOUT] {user} ({role}) logged out.")
+        write_to_log(log_file, f"[LOGOUT] {user} ({role}) logged out.")
     flash('You have been logged out.', 'success')
     return redirect(url_for('login'))
 

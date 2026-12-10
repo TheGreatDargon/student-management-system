@@ -16,3 +16,6 @@
 2026-12-07 19:25:22.799008+00:00[LOGIN FAILURE] admin Invalid username or password. Page: '/login'
 2026-12-07 19:25:27.350653+00:00[LOGIN FAILURE] admin Invalid username or password. Page: '/login'
 2026-12-07 19:25:31.350328+00:00[LOGIN FAILURE] admin Invalid username or password. Page: '/login'
+2026-12-10 20:47:18.403700+00:00[LOGIN SUCCESS] admin (staff) successfully logged in. Page: '/auth'
+2026-12-10 20:49:27.404016+00:00[LOGIN SUCCESS] admin (staff) successfully logged in. Page: '/auth'
+2026-12-10 20:49:29.134753+00:00[LOGOUT] admin (staff) logged out.

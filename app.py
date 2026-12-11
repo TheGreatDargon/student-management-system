@@ -111,6 +111,7 @@ class Staff(db.Model):
     def verify_totp(self, code):
         return pyotp.TOTP(self.secret).verify(code)
 
+# Useful for testing
 def clear_log(log_file):
     with open(log_file, "w") as f:
         pass

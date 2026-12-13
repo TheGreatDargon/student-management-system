@@ -141,6 +141,7 @@ class Staff(db.Model):
     def verify_totp(self, code):
         return pyotp.TOTP(self.secret).verify(code)
 
+# Useful for testing
 def clear_log(log_file):
     with open(log_file, "w") as f:
         pass
@@ -396,7 +397,7 @@ def logout():
     role = session.get('role')
     session.clear()
     if user:
-        write_to_log(f"[LOGOUT] {user} ({role}) logged out.")
+        write_to_log(log_file, f"[LOGOUT] {user} ({role}) logged out.")
     flash('You have been logged out.', 'success')
     return redirect(url_for('login'))
 

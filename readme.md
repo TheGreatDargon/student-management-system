@@ -175,6 +175,32 @@ Access the application at [http://127.0.0.1:5000](http://127.0.0.1:5000)
 
 ---
 
+## Security Testing Environment
+
+The projects security testing environment is the local environment of the developers and is listed as so:
+
+Shared Environment:
+
+Frameworks: Flask, HTML, Tailwind CSS, SQLAlchemy, SQLite
+
+Danny Mazzocchi:
+
+OS: Windows 11
+
+Gavin Sorensen:
+
+OS: Cachy OS!
+
+Gavin Pennycuff
+
+OS: MacOS
+
+Michael Flaherty:
+
+OS: Windows 11
+
+---
+
 ## Technologies Used
 
 * **Backend:** Flask, Flask-SQLAlchemy, bcrypt, Flask Limiter, pyotp, qrcode, base64

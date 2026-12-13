@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 
 {% block title %}Students Information{% endblock %}
@@ -43,6 +44,7 @@
         tuition: {{student.tuition | tojson}},
         total_credits: {{student.total_credits | tojson}},
         class_name: {{student.class_.name | tojson}},
+        //tojson is breaking the byte thing I got going on for encryption
         gpa: {{student.gpa | tojson}}
     } {% if not loop.last %}, {% endif %}
     {% endfor %}

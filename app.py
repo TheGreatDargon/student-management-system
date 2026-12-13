@@ -5,6 +5,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from datetime import datetime, timezone, timedelta
+from sqlalchemy import LargeBinary
 import time
 import bcrypt
 import os
@@ -13,6 +14,10 @@ import qrcode
 import base64
 import io
 from functools import wraps
+from Crypto.Cipher import AES
+from Crypto.Random import get_random_bytes
+from sqlalchemy.exc import SQLAlchemyError
+
 
 app = Flask(__name__)
 limiter = Limiter(
@@ -35,6 +40,30 @@ app.config['SESSION_COOKIE_SECURE'] = True
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=15)
 security_log_file = "student-management-security.log"
 failed_attempts = defaultdict(list)
+
+#encryption and decryption stufff
+#encryption will make whatever is encrypted a byte thing
+def encrypt(key: bytes, plaintext: bytes) -> bytes:
+    print(f"Encryption key: {key}")
+    print(f"Encryption data: {plaintext}")
+    nonce = get_random_bytes(12)
+    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+    ciphertext, tag = cipher.encrypt_and_digest(plaintext)
+    print(f"Encryption Returned: {nonce + ciphertext + tag}")
+    return nonce + ciphertext + tag
+
+def decrypt(key: bytes, data: bytes) -> bytes:
+    #right now, all the types get past. The ISSUE is that at least one of these variables is different
+    #from what they were in encode. we don't know which
+    print(f"Decryption key: {key}")
+    print(f"Decryption data: {(data)}")
+    nonce, ciphertext, tag = data[:12], data[12:-16], data[-16:]
+    print(f"nonce is type {type(nonce)}")
+    print(f"ciphertext is type {type(ciphertext)}")
+    print(f"tag is type {type(tag)}")
+    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+    holdit = cipher.decrypt_and_verify(ciphertext, tag)
+    return holdit
 
 # Class Model
 class Class(db.Model):
@@ -65,8 +94,9 @@ class Student(db.Model):
     total_credits = db.Column(db.Integer, nullable=False)
     class_id = db.Column(db.Integer, db.ForeignKey('class.id'), nullable=False)
     class_ = db.relationship('Class', backref='students')
-    gpa = db.Column(db.Float, nullable=False)
+    gpa = db.Column(db.LargeBinary) #nullable=False
     secret = db.Column(db.String(32))
+    key = db.Column(db.String)
 
     def __init__(self, username, email, password, **kwargs):
         super().__init__(**kwargs)
@@ -143,6 +173,38 @@ def index():
         return redirect(url_for('student_dashboard'))
         
     students = Student.query.all()
+    print(students)
+    rows = []
+    for student in students:
+        decrypted_gpa = decrypt(student.key, bytes(student.gpa)).decode("utf-8")
+        print(student.name)
+        rows.append({
+            "id": student.id,
+            "email": student.email,
+            "username": student.username,
+            "password": student.password,
+            "age": student.age,
+            "date_of_birth": student.date_of_birth,
+            "gender": student.gender,
+            "street": student.street,
+            "city": student.city,
+            "region": student.region,
+            "post_code": student.post_code,
+            "country": student.country,
+            "father_name": student.father_name,
+            "mother_name": student.mother_name,
+            "father_number": student.father_number,
+            "mother_number": student.mother_number,
+            "tuition": student.tuition,
+            "total_credits": student.total_credits,
+            "class_id": student.class_id,
+            "class_": student.class_,
+            "name": student.name,
+            "gpa": decrypted_gpa,
+        })
+    return render_template("table.html", students=rows)
+        
+    
     return render_template('table.html', students=students)
 
 #Checks last time a user was active and logs them out if they have been idle for too long
@@ -338,6 +400,7 @@ def logout():
     flash('You have been logged out.', 'success')
     return redirect(url_for('login'))
 
+
 @app.route('/add_student', methods=['GET', 'POST'])
 @role_required('staff')
 def add_student():
@@ -348,6 +411,8 @@ def add_student():
         return redirect(url_for('login'))
     if request.method == 'POST':
         try:
+            #when we create an account, generate, assign, and store a key to that.
+            key = get_random_bytes(32)
             new_student = Student(
                 username=request.form['username'],
                 email=request.form['email'],
@@ -368,7 +433,8 @@ def add_student():
                 tuition=request.form['tuition'],
                 total_credits=request.form['total_credits'],
                 class_id=int(request.form['class_id']),
-                gpa = request.form['gpa']
+                gpa = encrypt(key, request.form['gpa'].encode()),
+                key = key
             )
             db.session.add(new_student)
             db.session.commit()
@@ -376,7 +442,13 @@ def add_student():
             return redirect(url_for('index'))
         except ValueError:
             flash('Invalid input. Please check the data.', 'danger')
+        except SQLAlchemyError as e:
+            db.session.rollback()
+            print(f"Error type: {type(e).__name__}")
+            print(f"DBAPI error: {e.orig}")
+            flash('Error adding student. Ensure all fields are valid.', 'danger')
         except:
+            print()
             db.session.rollback()
             flash('Error adding student. Ensure all fields are valid.', 'danger')
     classes = Class.query.all()
@@ -409,7 +481,8 @@ def edit_student(id):
             student.mother_number = request.form['motherNumber']
             student.tuition = int(request.form['tuition'])
             student.total_credits = int(request.form['total_credits'])
-            student.gpa = float(request.form['gpa'])
+            #gpa here will likely need to be edited. Later gavin problem.
+            student.gpa = LargeBinary(request.form['gpa'])
             student.class_id = int(request.form['class_id'])
             db.session.commit()
             flash('Student updated successfully!', 'success')
